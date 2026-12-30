@@ -381,10 +381,11 @@ function openSettings(){
   $("#clearLocal").onclick=async()=>{localStorage.removeItem("jasyra-songs");if(db)await new Promise(r=>{const tx=db.transaction("songs","readwrite");tx.objectStore("songs").clear();tx.oncomplete=r});state.songs=DEMO_SONGS;persist();closeModal();render();toast("Cache lokal dihapus")};
   $("#supabaseInfo").onclick=()=>{
     closeModal();
-    modal(`<h2>Konfigurasi Supabase</h2><p style="color:#888">Masukkan kredensial proyek untuk mengaktifkan autentikasi dan sinkronisasi cloud.</p><div class="editor-panel"><label>Project URL</label><input id="supabaseUrl" type="url" placeholder="https://proyek.supabase.co" value="${escapeHTML(localStorage.getItem("jasyra-supabase-url")||"")}"><label>Anon key</label><input id="supabaseKey" type="password" value="${escapeHTML(localStorage.getItem("jasyra-supabase-key")||"")}"><label>Email masuk</label><input id="supabaseEmail" type="email" placeholder="musisi@contoh.com"><div class="modal-actions"><button class="secondary" data-close>Batal</button><button class="primary" id="saveSupabase">Simpan & sinkronkan</button></div></div>`);
+    modal(`<h2>Konfigurasi Supabase</h2><p style="color:#888">Masukkan kredensial proyek untuk mengaktifkan sinkronisasi cloud.</p><div class="editor-panel"><label>Project URL</label><input id="supabaseUrl" type="url" placeholder="https://proyek.supabase.co" value="${escapeHTML(localStorage.getItem("jasyra-supabase-url")||"")}"><label>Anon key</label><input id="supabaseKey" type="password" value="${escapeHTML(localStorage.getItem("jasyra-supabase-key")||"")}"><label>Email akun</label><input id="supabaseEmail" type="email" value="${escapeHTML(localStorage.getItem("jasyra-supabase-email")||"")}"><label>Password akun</label><input id="supabasePassword" type="password" autocomplete="current-password"><small style="color:#888">Gunakan email dan password akun Supabase. Fitur ini tidak membutuhkan email magic link.</small><div class="modal-actions"><button class="secondary" data-close>Batal</button><button class="primary" id="saveSupabase">Masuk & sinkronkan</button></div></div>`);
     $("#saveSupabase").onclick=async()=>{
-      const url=$("#supabaseUrl").value.trim(),key=$("#supabaseKey").value.trim(),email=$("#supabaseEmail").value.trim();
+      const url=$("#supabaseUrl").value.trim(),key=$("#supabaseKey").value.trim(),email=$("#supabaseEmail").value.trim(),password=$("#supabasePassword").value;
       if(!url||!key)return toast("URL dan anon key wajib diisi");
+      if(!email||!password)return toast("Email dan password wajib diisi");
         if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)){
           toast("Project URL harus berbentuk https://PROJECT-REF.supabase.co");
           $("#supabaseUrl").focus();
@@ -392,26 +393,22 @@ function openSettings(){
         }
         const normalizedUrl=url.replace(/\/+$/,"");
         localStorage.setItem("jasyra-supabase-url",normalizedUrl);localStorage.setItem("jasyra-supabase-key",key);
+        localStorage.setItem("jasyra-supabase-email",email);
       configureSupabase();
       if(!supabaseClient)return toast("Pustaka Supabase belum tersedia");
-      if(email){
-        const redirectTo=location.href.split("#")[0].split("?")[0];
-        const {error}=await supabaseClient.auth.signInWithOtp({
-          email,
-          options:{emailRedirectTo:redirectTo}
-        });
-        if(error)return toast(error.message);
-      }
+      const {error}=await supabaseClient.auth.signInWithPassword({email,password});
+      if(error)return toast("Login gagal: "+error.message);
       await syncSupabase();
-      closeModal();toast(email?"Tautan masuk dikirim ke email":"Konfigurasi Supabase disimpan");
+      closeModal();toast("Login dan sinkronisasi selesai");
     };
   };
 }
 async function syncSupabase(){
   if(!supabaseClient)return;
   const {data:{user}}=await supabaseClient.auth.getUser();
-  if(!user)return;
-  const payload=state.songs.map(s=>({id:s.id,user_id:user.id,title:s.title,artist:s.artist,key:s.key,key_note:s.keyNote||null,bpm:s.bpm,duration:s.duration,lyrics:s.lyrics,favorite:s.favorite}));
+  const userId=user?.id;
+  if(!userId)return toast("Silakan login terlebih dahulu");
+  const payload=state.songs.map(s=>({id:s.id,user_id:userId,title:s.title,artist:s.artist,key:s.key,key_note:s.keyNote||null,bpm:s.bpm,duration:s.duration,lyrics:s.lyrics,favorite:s.favorite}));
   const {error}=await supabaseClient.from("jasyra_songs").upsert(payload,{onConflict:"id"});
   if(error)toast("Sinkronisasi cloud gagal: "+error.message);
   else toast("Data lagu tersinkron ke Supabase");
