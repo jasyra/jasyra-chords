@@ -1,0 +1,59 @@
+cd /d D:\Jasyra_py
+git init
+git add .
+git commit -m "Initial commit Jasyra Chords"
+git branch -M main
+git remote add origin https://github.com/NAMA-USER/jasyra-chords.git
+git push -u origin main
+<!doctype html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111111" />
+  <title>Jasyra Chords</title>
+  <link rel="stylesheet" href="styles.css?v=20261230-5" />
+</head>
+
+<body>
+  <div id="app">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" data-view="dashboard"><span class="brand-mark">J</span><span>JASYRA
+          <b>CHORDS</b></span></a>
+      <nav>
+        <button class="nav-item active" data-view="dashboard"><span>⌂</span> Beranda</button>
+        <button class="nav-item" data-view="library"><span>♫</span> Perpustakaan</button>
+        <button class="nav-item" data-view="favorites"><span>♡</span> Favorit</button>
+        <button class="nav-item" data-view="setlists"><span>▤</span> Setlist</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <button class="nav-item" id="settingsBtn"><span>⚙</span> Pengaturan</button>
+        <div class="profile"><span class="avatar">J</span>
+          <div><strong>Musisi Lokal</strong><small>Mode offline aktif</small></div>
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <button class="mobile-menu" id="menuBtn" aria-label="Buka menu">☰</button>
+        <div class="search-wrap"><span>⌕</span><input id="searchInput" placeholder="Cari lagu atau artis..."
+            autocomplete="off" /><kbd>/</kbd></div>
+        <div class="top-actions">
+          <button class="icon-btn" id="notificationBtn" title="Notifikasi">♧</button>
+          <button class="primary small" id="newSongBtn">＋ Lagu baru</button>
+        </div>
+      </header>
+
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <div id="modalRoot"></div>
+  <div id="toastRoot"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js?v=20261230-10"></script>
+</body>
+
+</html>
