@@ -18,7 +18,15 @@ let supabaseClient = null;
 function configureSupabase(){
   const url = window.JASYRA_SUPABASE_URL || localStorage.getItem("jasyra-supabase-url");
   const key = window.JASYRA_SUPABASE_ANON_KEY || localStorage.getItem("jasyra-supabase-key");
-  if(window.supabase && url && key) supabaseClient = window.supabase.createClient(url,key);
+  if(window.supabase && url && key){
+    const normalizedUrl=url.replace(/\/+$/,"");
+    supabaseClient = window.supabase.createClient(normalizedUrl,key);
+    supabaseClient.auth.onAuthStateChange(async(event,session)=>{
+      if(session && ["SIGNED_IN","TOKEN_REFRESHED","INITIAL_SESSION"].includes(event)){
+        await syncSupabase();
+      }
+    });
+  }
 }
 
 async function openDB(){
@@ -377,10 +385,23 @@ function openSettings(){
     $("#saveSupabase").onclick=async()=>{
       const url=$("#supabaseUrl").value.trim(),key=$("#supabaseKey").value.trim(),email=$("#supabaseEmail").value.trim();
       if(!url||!key)return toast("URL dan anon key wajib diisi");
-      localStorage.setItem("jasyra-supabase-url",url);localStorage.setItem("jasyra-supabase-key",key);
+        if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)){
+          toast("Project URL harus berbentuk https://PROJECT-REF.supabase.co");
+          $("#supabaseUrl").focus();
+          return;
+        }
+        const normalizedUrl=url.replace(/\/+$/,"");
+        localStorage.setItem("jasyra-supabase-url",normalizedUrl);localStorage.setItem("jasyra-supabase-key",key);
       configureSupabase();
       if(!supabaseClient)return toast("Pustaka Supabase belum tersedia");
-      if(email){const {error}=await supabaseClient.auth.signInWithOtp({email});if(error)return toast(error.message)}
+      if(email){
+        const redirectTo=location.href.split("#")[0].split("?")[0];
+        const {error}=await supabaseClient.auth.signInWithOtp({
+          email,
+          options:{emailRedirectTo:redirectTo}
+        });
+        if(error)return toast(error.message);
+      }
       await syncSupabase();
       closeModal();toast(email?"Tautan masuk dikirim ke email":"Konfigurasi Supabase disimpan");
     };
