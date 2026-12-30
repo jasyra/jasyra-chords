@@ -41,6 +41,15 @@ async function loadCachedSongs(){
     r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);
   });
 }
+async function deleteCachedSong(id){
+  if(!db)return;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction("songs","readwrite");
+    tx.objectStore("songs").delete(id);
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error);
+  });
+}
 function persist(){localStorage.setItem("jasyra-songs",JSON.stringify(state.songs));localStorage.setItem("jasyra-setlists",JSON.stringify(state.setlists));}
 function load(){
   try{state.songs=JSON.parse(localStorage.getItem("jasyra-songs"))||DEMO_SONGS;state.setlists=JSON.parse(localStorage.getItem("jasyra-setlists"))||[]}catch{state.songs=DEMO_SONGS}
@@ -99,7 +108,7 @@ function openEditor(song){
     song=null;
   }
   const s=song||{title:"",artist:"",key:"C",bpm:80,duration:"",lyrics:""};
-  modal(`<h2>${song?"Edit aransemen":"Lagu baru"}</h2><div class="editor-panel"><div class="form-grid"><div><label>Judul lagu</label><input id="songTitle" value="${escapeHTML(s.title)}"></div><div><label>Artis</label><input id="songArtist" value="${escapeHTML(s.artist)}"></div><div><label>Kunci</label><select id="songKey">${CHORDS.map(k=>`<option ${k===s.key?"selected":""}>${k}</option>`).join("")}</select></div><div><label>BPM</label><input id="songBpm" type="number" value="${s.bpm||80}" min="30" max="240"></div><div><label>Durasi</label><input id="songDuration" placeholder="Contoh: 4:12" value="${escapeHTML(s.duration&&s.duration!=="--:--"?s.duration:"")}"></div></div><label>Impor PDF (teks/lirik dan kord)</label><input id="pdfImport" type="file" accept="application/pdf">  <small id="pdfStatus" style="color:#888">PDF diproses di browser. PDF berbasis teks diproses langsung; PDF hasil scan menggunakan OCR otomatis.</small><label>Lirik dan kord</label><textarea id="songLyrics" placeholder="[Verse]&#10;C        G&#10;Tulis lirik dan kord di sini">${escapeHTML(s.lyrics||"")}</textarea><small style="color:#888">Periksa hasil impor sebelum menyimpan. Data disimpan lokal.</small><div class="modal-actions"><button class="secondary" data-close>Batal</button><button class="primary" id="saveSong">Simpan lagu</button></div></div>`);
+  modal(`<h2>${song?"Edit aransemen":"Lagu baru"}</h2><div class="editor-panel"><div class="form-grid"><div><label>Judul lagu</label><input id="songTitle" value="${escapeHTML(s.title)}"></div><div><label>Artis</label><input id="songArtist" value="${escapeHTML(s.artist)}"></div><div><label>Kunci</label><select id="songKey">${CHORDS.map(k=>`<option ${k===s.key?"selected":""}>${k}</option>`).join("")}</select></div><div><label>BPM</label><input id="songBpm" type="number" value="${s.bpm||80}" min="30" max="240"></div><div><label>Durasi</label><input id="songDuration" placeholder="Contoh: 4:12" value="${escapeHTML(s.duration&&s.duration!=="--:--"?s.duration:"")}"></div><div><label>Catatan kunci</label><input id="songKeyNote" placeholder="Contoh: Capo fret 2 / intro C" value="${escapeHTML(s.keyNote||"")}"></div></div><label>Impor PDF (teks/lirik dan kord)</label><input id="pdfImport" type="file" accept="application/pdf"><small id="pdfStatus" style="color:#888">PDF diproses di browser. PDF berbasis teks diproses langsung; PDF hasil scan menggunakan OCR otomatis.</small><label>Lirik dan kord</label><textarea id="songLyrics" placeholder="[Verse]&#10;C        G&#10;Tulis lirik dan kord di sini">${escapeHTML(s.lyrics||"")}</textarea><small style="color:#888">Periksa hasil impor sebelum menyimpan. Data disimpan lokal.</small><div class="modal-actions"><button class="secondary" data-close>Batal</button><button class="primary" id="saveSong">Simpan lagu</button></div></div>`);
   $("#pdfImport").onchange=async e=>{
     const file=e.target.files[0];
     if(!file)return;
@@ -129,7 +138,7 @@ function openEditor(song){
     if(!title){toast("Judul lagu wajib diisi");$("#songTitle").focus();return}
     const durationInput=$("#songDuration").value.trim();
     const duration=/^\d{1,3}:[0-5]\d$/.test(durationInput)?durationInput:(s.duration||"--:--");
-    const newSong={...s,id:s.id||String(Date.now()),title,artist:$("#songArtist").value.trim()||"Artis lokal",key:$("#songKey").value,bpm:Number($("#songBpm").value)||80,duration,favorite:s.favorite||false,lyrics:$("#songLyrics").value};
+    const newSong={...s,id:s.id||String(Date.now()),title,artist:$("#songArtist").value.trim()||"Artis lokal",key:$("#songKey").value,keyNote:$("#songKeyNote").value.trim(),bpm:Number($("#songBpm").value)||80,duration,favorite:s.favorite||false,lyrics:$("#songLyrics").value};
     state.songs=state.songs.filter(x=>x.id!==newSong.id);
     state.songs.unshift(newSong);
     persist();
@@ -263,12 +272,23 @@ function transposeChord(chord,amount){
 }
 function renderViewer(s){
   state.activeSong=s;state.transpose=0;
-  content.innerHTML=`<section class="viewer-layout"><div class="viewer-main"><div class="viewer-head"><div><div class="eyebrow">Aransemen personal</div><h1>${escapeHTML(s.title)}</h1><p>${escapeHTML(s.artist)} · Kunci ${escapeHTML(s.key)} · ${escapeHTML(s.bpm)} BPM</p></div><div class="viewer-controls"><button class="secondary" id="editSong">Edit</button><button class="secondary" id="performanceSong">Panggung</button></div></div><div class="song-toolbar"><div class="transpose-control"><button id="transposeDown">−</button><strong id="transposeValue">0</strong><button id="transposeUp">＋</button></div><button class="secondary" id="capoCalc">Capo</button><button class="secondary" id="addSetlist">＋ Setlist</button><button class="secondary" id="cacheSong">Offline</button></div><div class="lyrics" id="lyrics"></div></div><aside class="diagram-panel"><h3 style="margin-top:0">Diagram kord</h3><div class="diagram-grid" id="diagramGrid"></div></aside></section>`;
+  content.innerHTML=`<section class="viewer-layout"><div class="viewer-main"><div class="viewer-head"><div><div class="eyebrow">Aransemen personal</div><h1>${escapeHTML(s.title)}</h1><p>${escapeHTML(s.artist)} · Kunci ${escapeHTML(s.key)} · ${escapeHTML(s.bpm)} BPM${s.keyNote?` · Catatan: ${escapeHTML(s.keyNote)}`:""}</p></div><div class="viewer-controls"><button class="secondary" id="editSong">Edit</button><button class="secondary" id="performanceSong">Panggung</button><button class="secondary" id="deleteSong">Hapus</button></div></div><div class="song-toolbar"><div class="transpose-control"><button id="transposeDown">−</button><strong id="transposeValue">0</strong><button id="transposeUp">＋</button></div><button class="secondary" id="capoCalc">Capo</button><button class="secondary" id="addSetlist">＋ Setlist</button><button class="secondary" id="cacheSong">Offline</button></div><div class="lyrics" id="lyrics"></div></div><aside class="diagram-panel"><h3 style="margin-top:0">Diagram kord</h3><div class="diagram-grid" id="diagramGrid"></div></aside></section>`;
   updateLyrics(s);updateDiagrams(s);
   $("#transposeDown").onclick=()=>changeTranspose(-1);$("#transposeUp").onclick=()=>changeTranspose(1);
   $("#editSong").onclick=()=>openEditor(s);$("#performanceSong").onclick=()=>openPerformance(s);
   $("#capoCalc").onclick=()=>openCapo(s);$("#addSetlist").onclick=()=>openSetlistPicker(s);
   $("#cacheSong").onclick=async()=>{await cacheSongs([s]);toast("Lagu tersimpan untuk akses offline")};
+  $("#deleteSong").onclick=()=>deleteSong(s);
+}
+async function deleteSong(song){
+  if(!window.confirm(`Hapus lagu "${song.title}"? Tindakan ini tidak dapat dibatalkan.`))return;
+  state.songs=state.songs.filter(s=>s.id!==song.id);
+  state.setlists=state.setlists.map(setlist=>({...setlist,songs:setlist.songs.filter(id=>id!==song.id)}));
+  persist();
+  try{await deleteCachedSong(song.id)}catch(error){console.error(error)}
+  state.activeSong=null;
+  setView("library");
+  toast("Lagu berhasil dihapus");
 }
 function updateLyrics(s){
   const lines=s.lyrics.split("\n").map(line=>{
@@ -370,7 +390,7 @@ async function syncSupabase(){
   if(!supabaseClient)return;
   const {data:{user}}=await supabaseClient.auth.getUser();
   if(!user)return;
-  const payload=state.songs.map(s=>({id:s.id,user_id:user.id,title:s.title,artist:s.artist,key:s.key,bpm:s.bpm,duration:s.duration,lyrics:s.lyrics,favorite:s.favorite}));
+  const payload=state.songs.map(s=>({id:s.id,user_id:user.id,title:s.title,artist:s.artist,key:s.key,key_note:s.keyNote||null,bpm:s.bpm,duration:s.duration,lyrics:s.lyrics,favorite:s.favorite}));
   const {error}=await supabaseClient.from("jasyra_songs").upsert(payload,{onConflict:"id"});
   if(error)toast("Sinkronisasi cloud gagal: "+error.message);
   else toast("Data lagu tersinkron ke Supabase");
